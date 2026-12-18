@@ -76,6 +76,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .parts span{opacity:.85;font-size:14px}.parts b{font:700 19px var(--display)}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
 .kpi{position:relative;overflow:hidden;padding-bottom:46px}
+.rmgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:12px}
+.rmcol{background:var(--sunk);border-radius:14px;padding:16px;border-top:4px solid var(--rc);display:flex;flex-direction:column}
+.rmlbl{font-weight:700;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+.rmtot{font:800 30px var(--display);color:var(--rc);margin:4px 0 10px;letter-spacing:-.01em}
+.rmrow{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.rmrow b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.rmnote{font-size:12.5px;color:var(--muted);margin-top:10px}
+.rmform{font-size:14px;color:var(--muted);margin-top:2px}
+@media (max-width:900px){.rmgrid{grid-template-columns:1fr}}
 .kt{color:var(--muted);font-size:13px;font-weight:600}
 .kv{font:800 26px var(--display);letter-spacing:-.01em;margin:4px 0 2px}
 .delta{font-size:12.5px;font-weight:600}.delta .dl{color:var(--muted);font-weight:500}
@@ -723,6 +732,7 @@ aside.side,:root[data-theme="dark"] aside.side{background:#0B0B0F!important;colo
       <div class="h2chips" id="hParts"></div>
     </section>
     <div class="kpis s12" id="kpis"></div>
+    <section class="card s12" id="resMesCard"><div class="row" style="justify-content:space-between;align-items:baseline"><h2>🧾 Resumo do mês</h2><span class="status" id="resMesInfo"></span></div><div id="resMesBox"></div></section>
     <section class="card s12" id="prevCard"><div class="row" style="justify-content:space-between;align-items:baseline"><h2>🔮 Previsão de caixa</h2><span class="status" id="prevInfo"></span></div>
       <div id="prevBox" style="margin-top:10px"></div></section>
     <section class="card s12" id="vencCard"><div class="row" style="justify-content:space-between;align-items:baseline"><h2>🗓️ Próximos vencimentos</h2><span class="status" id="vencResumo"></span></div><div id="vencBox" style="margin-top:10px"></div></section>
@@ -1358,7 +1368,7 @@ function save(docId,data){
         catch(e){ if(e&&e.code==="unavailable"&&t<2){ await new Promise(r=>setTimeout(r,700*(t+1)+Math.random()*500)); continue; } setStatus("Falha ao salvar online: "+(e.message||e.code)); uiAlert("Não consegui salvar online ("+(e.code||"erro")+"). Recarregue a página e tente de novo."); break; } } }
     q.running=false; })();
 }
-function setStatus(t){ const el=$("storeStatus"); if(el) el.textContent=(mode==="db"?"Dados guardados online, disponíveis em qualquer aparelho. ":"Dados guardados só neste navegador. ")+(t||""); const f=$("sideFoot"); if(f) f.textContent=(mode==="db"?"Dados salvos online":"Conectando…")+" · versão web 35"; }
+function setStatus(t){ const el=$("storeStatus"); if(el) el.textContent=(mode==="db"?"Dados guardados online, disponíveis em qualquer aparelho. ":"Dados guardados só neste navegador. ")+(t||""); const f=$("sideFoot"); if(f) f.textContent=(mode==="db"?"Dados salvos online":"Conectando…")+" · versão web 35.1"; }
 function loadLocal(){
   const c=lsGet("config"); if(c) cfg={...DEFAULT_CFG,...c};
   const s0=lsGet("sec"); if(s0) SEC={contas:[],agenda:[],...s0}; const f0=lsGet("folha"); if(f0) FOL={funcs:[],meses:{},...f0}; const r0=lsGet("receber"); if(r0) RCB={cad:{},cob:{},cfg:{},...r0}; const v0=lsGet("fav"); if(v0) FAV={lista:[],...v0}; const i0=lsGet("inv"); if(i0) INV={lista:[],...i0}; const z0=lsGet("zap"); if(z0) ZAP={cfg:{},itens:[],...z0};
@@ -1512,9 +1522,29 @@ function renderDash(){
     ["Sobrou no mês", brl0(s.lucro), s.receita? `<span class="delta ${s.lucro>=0?"up":"down"}">margem de ${pct(s.margem)}</span>`:'<span class="delta flat">sem comissão lançada</span>', ss.map(x=>x.lucro),"var(--c-amber)", s.lucro<0],
   ];
   $("kpis").innerHTML=kp.map(([t,v,d,ser,col,neg],i)=>`<div class="card kpi"><div class="kt"><span>${t}</span><span class="kic">${IC(["saldo","comissao","gastos","sobra"][i])}</span></div><div class="kv ${neg?"neg":""}">${v}</div>${d}${spark(ser,col)}</div>`).join("");
-  renderCombo(); renderDonut(s); renderGauge(r); renderEquil(s); renderDBancos(); renderDParc(); renderTop(); renderAlerts(r,s,ps);
+  try{ renderResumoMes(s); }catch(e){ console.error("resumo do mês",e); } renderCombo(); renderDonut(s); renderGauge(r); renderEquil(s); renderDBancos(); renderDParc(); renderTop(); renderAlerts(r,s,ps);
 }
 function IC(n){ const P={"saldo": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2.5\"/><circle cx=\"11\" cy=\"12\" r=\"4\"/><path d=\"M11 8v1.6M11 14.4V16M7 12h1.6M13.4 12H15M18.2 9v6M6.5 20v1.5M15.5 20v1.5\"/>", "comissao": "<path d=\"M3 16.5l5.5-5.5 4 4L20 7.5\"/><path d=\"M14.5 7.5H20V13\"/><path d=\"M3 21h18\"/>", "gastos": "<path d=\"M3 7.5l5.5 5.5 4-4 7.5 7.5\"/><path d=\"M14.5 16.5H20V11\"/><path d=\"M3 21h18\"/>", "sobra": "<path d=\"M6.5 3.5h11L21.5 9 12 20.5 2.5 9z\"/><path d=\"M2.5 9h19M9 3.5L12 9l3-5.5M12 9v11.5\"/>", "reserva": "<path d=\"M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z\"/><path d=\"M8.5 12l2.5 2.5 4.5-5\"/>", "lucro": "<path d=\"M5.5 14.5c-1.6 1.6-2.3 4.6-2.3 6.3 1.7 0 4.7-.7 6.3-2.3\"/><path d=\"M8.6 15.4L5.6 12.4C7.6 6.3 12.6 2.8 20.8 3.2c.4 8.2-3.1 13.2-9.2 15.2z\"/><circle cx=\"15\" cy=\"9\" r=\"1.9\"/>", "banco": "<path d=\"M3 9l9-5 9 5\"/><path d=\"M5 10.5v7M9.6 10.5v7M14.4 10.5v7M19 10.5v7M3 20.5h18\"/>", "alvo": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\"/>", "reinvest": "<path d=\"M20 12a8 8 0 01-14 5.3M4 12A8 8 0 0118 6.7\"/><path d=\"M18 2.6v4.2h-4.2M6 21.4v-4.2h4.2\"/>", "distr": "<path d=\"M12 3v7M12 10l-6 6.5M12 10l6 6.5\"/><circle cx=\"6\" cy=\"19\" r=\"2.2\"/><circle cx=\"18\" cy=\"19\" r=\"2.2\"/>"}; return P[n]?`<svg viewBox="0 0 24 24" class="ics">${P[n]}</svg>`:""; }
+function renderResumoMes(s){ const box=$("resMesBox"); if(!box) return;
+  $("resMesInfo").textContent=label(cur)+" · só o que já foi lançado";
+  const ent={}, outras={}, sai={};
+  lancs(cur).forEach(l=>{ const c=catOf(l), v=num(l.valor); if(c.t==="transf") return;
+    if(c.t==="entrada"){ if(c.nat==="receita"){ const f=formaDe(l); const k=c.n+(f?" "+FORMAS[f]:""); ent[k]=(ent[k]||0)+v; } else if(c.nat!=="terceiros") outras[c.n]=(outras[c.n]||0)+v; return; }
+    if(["terceiros","distribuicao","investimento"].includes(c.nat)) return; sai[c.n]=(sai[c.n]||0)+v; });
+  const ord=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]);
+  const linhas=(A,emo)=>A.length? A.map(([n,v])=>`<div class="rmrow"><span>${emo?catEmo(n)+" ":""}${esc(n)}</span><b>${brl(v)}</b></div>`).join("") : '<div class="rmrow"><span>Nada lançado ainda</span><b>—</b></div>';
+  const ou=ord(outras), tOu=ou.reduce((a,x)=>a+x[1],0);
+  box.innerHTML=`<div class="rmgrid">
+   <div class="rmcol" style="--rc:var(--c-money)"><div class="rmlbl">⬆️ Entrou (comissões)</div><div class="rmtot">${brl(s.receita)}</div>${linhas(ord(ent),false)}
+     ${tOu?`<div class="rmnote">Outras entradas, fora do lucro (${ou.map(([n])=>esc(n)).join(", ")}): ${brl(tOu)}</div>`:""}</div>
+   <div class="rmcol" style="--rc:var(--c-coral)"><div class="rmlbl">⬇️ Saiu (despesas)</div><div class="rmtot">${brl(s.gastos)}</div>${linhas(ord(sai),true)}
+     <div class="rmnote">Repasses a estabelecimentos e entregadores, retiradas e investimentos não entram aqui.</div></div>
+   <div class="rmcol" style="--rc:var(--c-amber)"><div class="rmlbl">💰 Lucro do mês</div><div class="rmtot" ${s.lucro<0?'style="color:var(--c-coral)"':""}>${brl(s.lucro)}</div>
+     <div class="rmrow"><span>Entrou</span><b>${brl(s.receita)}</b></div><div class="rmrow"><span>Saiu</span><b>− ${brl(s.gastos)}</b></div>
+     <div class="rmrow"><span><b>Lucro</b></span><b>${brl(s.lucro)}</b></div>
+     <div class="rmform">${s.receita?"Margem de "+pct(s.margem)+": de cada R$ 100 de comissão, sobram "+brl(100*(s.margem||0))+".":"Sem comissão lançada neste mês."}</div></div>
+  </div>`;
+}
 function renderCombo(){
   const NM=window.innerWidth<640?6:12, ks=lastN(NM), d=ks.map(k=>({k,s:sums(k)}));
   $("comboT").textContent="Evolução em "+NM+" meses";
