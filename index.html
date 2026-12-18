@@ -1368,7 +1368,7 @@ function save(docId,data){
         catch(e){ if(e&&e.code==="unavailable"&&t<2){ await new Promise(r=>setTimeout(r,700*(t+1)+Math.random()*500)); continue; } setStatus("Falha ao salvar online: "+(e.message||e.code)); uiAlert("Não consegui salvar online ("+(e.code||"erro")+"). Recarregue a página e tente de novo."); break; } } }
     q.running=false; })();
 }
-function setStatus(t){ const el=$("storeStatus"); if(el) el.textContent=(mode==="db"?"Dados guardados online, disponíveis em qualquer aparelho. ":"Dados guardados só neste navegador. ")+(t||""); const f=$("sideFoot"); if(f) f.textContent=(mode==="db"?"Dados salvos online":"Conectando…")+" · versão web 35.1"; }
+function setStatus(t){ const el=$("storeStatus"); if(el) el.textContent=(mode==="db"?"Dados guardados online, disponíveis em qualquer aparelho. ":"Dados guardados só neste navegador. ")+(t||""); const f=$("sideFoot"); if(f) f.textContent=(mode==="db"?"Dados salvos online":"Conectando…")+" · versão web 35.2"; }
 function loadLocal(){
   const c=lsGet("config"); if(c) cfg={...DEFAULT_CFG,...c};
   const s0=lsGet("sec"); if(s0) SEC={contas:[],agenda:[],...s0}; const f0=lsGet("folha"); if(f0) FOL={funcs:[],meses:{},...f0}; const r0=lsGet("receber"); if(r0) RCB={cad:{},cob:{},cfg:{},...r0}; const v0=lsGet("fav"); if(v0) FAV={lista:[],...v0}; const i0=lsGet("inv"); if(i0) INV={lista:[],...i0}; const z0=lsGet("zap"); if(z0) ZAP={cfg:{},itens:[],...z0};
@@ -1614,6 +1614,7 @@ function renderAlerts(r,s,ps){
   if(r.aRep>0) al.push(["warn",`Há ${brl0(r.aRep)} no banco que ainda são de parceiros ou entregadores (valores a repassar menos repasses feitos). Esse valor foi descontado do caixa livre.`]);
   if(r.temSaldo && r.excesso>0) al.push(["ok",`Há ${brl0(r.excesso)} acima da reserva e da sobra do mês, liberados em ${cfg.mesesExcesso} parcelas.`]);
   const t=topParceiros(); if(t&&t.share3>0.5) al.push(["warn",`Os 3 maiores parceiros somam ${pct(t.share3)} da comissão. Dependência alta.`]);
+  { const R=repetidos(lancs(cur)), D=lancs(cur).filter(l=>R.has(l.id)&&catOf(l).t==="saida"); if(D.length){ const nm=[...new Set(D.map(l=>catOf(l).n))]; al.unshift(["bad",`⚠️ Pagamento lançado 2 vezes em ${label(cur)}: ${nm.join(", ")}. Confira em Lançamentos (marcados com "repetido?") e apague o que sobrou.`]); } }
   { const P=recPendentes(cur); if(P.length) al.push(["warn",`${P.length} recorrente${P.length>1?"s":""} de ${label(cur)} ainda a confirmar em Lançamentos.`]); }
   if(!r.temSaldo) al.push(["warn","Saldo inicial do mês não informado. Lance o saldo do banco em Lançamentos."]);
   alertasExtras(al);
@@ -1960,7 +1961,8 @@ function recAtivas(key){ return (cfg.recorrentes||[]).filter(r=>r.inicio<=key &&
 function recStatus(key,r){ if(lancsRaw(key).some(l=>l.rec===r.id)) return "ok"; const m=months[key]; if(m&&m.recPulados&&m.recPulados.includes(r.id)) return "pulo"; return "pend"; }
 function recPendentes(key){ return recAtivas(key).filter(r=>recStatus(key,r)==="pend"); }
 function recData(key,r){ const [y,m]=key.split("-").map(Number), last=new Date(y,m,0).getDate(); return key+"-"+String(Math.min(r.dia||1,last)).padStart(2,"0"); }
-function confirmarRec(r,valor,key){ key=key||cur; addLanc({data:recData(key,r),tipo:r.tipo,categoria:r.categoria,descricao:r.descricao||"",parceiro:"",banco:r.banco||b0(),valor:Math.abs(valor),rec:r.id}); }
+async function confirmarRec(r,valor,key){ key=key||cur; const novo={data:recData(key,r),tipo:r.tipo,categoria:r.categoria,descricao:r.descricao||"",parceiro:"",banco:r.banco||b0(),valor:Math.abs(valor),rec:r.id};
+  if(r.tipo!=="entrada"&&!await confirmaPagtoRepetido(novo)) return false; addLanc(novo); return true; }
 function renderRecMes(){
   const at=recAtivas(cur);
   if(!at.length){ $("recCard").classList.add("hidden"); return; }
@@ -2143,10 +2145,10 @@ async function importarPrevia(){
 
 // eventos recorrentes / extrato / regras
 $("recBox").addEventListener("click",e=>{ const ok=e.target.dataset?.rok, sk=e.target.dataset?.rskip; const R=cfg.recorrentes||[];
-  if(ok){ const r=R.find(x=>x.id===ok); if(!r) return; const v=num(document.querySelector(`[data-rv="${ok}"]`).value)||r.valor; confirmarRec(r,v); renderAll(); }
+  if(ok){ const r=R.find(x=>x.id===ok); if(!r) return; const v=num(document.querySelector(`[data-rv="${ok}"]`).value)||r.valor; confirmarRec(r,v).then(()=>renderAll()); }
   if(sk){ const m=mes(cur); m.recPulados=(m.recPulados||[]).concat([sk]); save("m-"+cur,m); renderAll(); } });
 $("recAll").onclick=async()=>{ const P=recPendentes(cur); if(!await uiConfirm(`Confirmar ${P.length} recorrentes de ${label(cur)} com os valores mostrados?`)) return;
-  P.forEach(r=>{ const inp=document.querySelector(`[data-rv="${r.id}"]`); confirmarRec(r,(inp&&num(inp.value))||r.valor); }); renderAll(); };
+  for(const r of P){ const inp=document.querySelector(`[data-rv="${r.id}"]`); await confirmarRec(r,(inp&&num(inp.value))||r.valor); } renderAll(); };
 $("rTipo").onchange=fillRecForm;
 $("rAdd").onclick=()=>{ const v=num($("rVal").value), d=Math.round(num($("rDia").value))||1, ini=$("rIni").value||cur;
   if(!v){ $("rVal").focus(); return; }
@@ -2590,7 +2592,7 @@ document.addEventListener("click",e=>{
   const ok=e.target.closest&&e.target.closest("[data-vok]"), rc=e.target.closest&&e.target.closest("[data-vrec]"), bk=e.target.closest&&e.target.closest("[data-bkagora]");
   if(ok){ const o=ocorrencias(70).find(x=>x.id===ok.dataset.vok); if(o&&ehPagavel(o)){ abrirPagarOc(o); return; } }
   if(ok){ const m=mes(ok.dataset.vkey); m.feitos=(m.feitos||[]).concat([ok.dataset.vok]); save("m-"+ok.dataset.vkey,m); renderAll(); uiAlert("Marcado como feito ✅"); }
-  if(rc){ const r=(cfg.recorrentes||[]).find(x=>x.id===rc.dataset.vrec); if(r){ confirmarRec(r,r.valor,rc.dataset.vkey); renderAll(); uiAlert("Lançado ✅"); } }
+  if(rc){ const r=(cfg.recorrentes||[]).find(x=>x.id===rc.dataset.vrec); if(r){ confirmarRec(r,r.valor,rc.dataset.vkey).then(ok=>{ renderAll(); if(ok) uiAlert("Lançado ✅"); }); } }
   if(bk){ e.preventDefault(); baixarBackup(); }
 });
 // lembretes em Ajustes
@@ -3190,11 +3192,23 @@ function estabsTodos(){ const off=new Set((cfg.estabOff||[]).map(normTxt)), mp=n
 function aprenderEstab(n){ n=(n||"").trim(); if(!n) return; const k=normTxt(n); cfg.estabOff=(cfg.estabOff||[]).filter(x=>normTxt(x)!==k); if(!(cfg.estabs||[]).some(x=>normTxt(x)===k)){ cfg.estabs=(cfg.estabs||[]).concat([n]); save("config",cfg); } }
 function chaveDup(l){ const c=catOf(l); return [c.t,Math.round(num(l.valor)*100),normTxt(nomeEstab(l)||l.descricao||"")||("cat:"+c.n),c.t==="transf"?(l.banco+">"+l.bancoDest):""].join("|"); }
 function diasEntre(a,b){ return Math.abs((new Date(a+"T12:00")-new Date(b+"T12:00"))/864e5); }
+// pagamento repetido: mesma despesa (categoria e valor) já lançada no mesmo mês, com descrição igual, vazia ou recorrente
+function pagtoIgual(a,b){ if(!a||!b||(a.id&&a.id===b.id)) return false; const ca=catOf(a), cb=catOf(b);
+  if(ca.t!=="saida"||cb.t!=="saida"||ca.nat==="terceiros"||cb.nat==="terceiros"||ca.n!==cb.n) return false;
+  if(Math.round(num(a.valor)*100)!==Math.round(num(b.valor)*100)||(a.data||"").slice(0,7)!==(b.data||"").slice(0,7)) return false;
+  if(a.rec&&b.rec) return a.rec===b.rec;
+  const da=normTxt(a.descricao||""), db=normTxt(b.descricao||"");
+  return !da||!db||da===db||da.includes(db)||db.includes(da)||!!(a.rec||b.rec); }
+function pagtoJaLancado(novo,ignoreId){ const key=(novo.data||"").slice(0,7); return (months[key]?lancsRaw(key):[]).find(l=>l.id!==ignoreId&&!l.de&&!l.virtual&&!l.dupOk&&pagtoIgual(novo,l)); }
+async function confirmaPagtoRepetido(novo,ignoreId){ const d=pagtoJaLancado(novo,ignoreId); if(!d) return true;
+  return await uiAsk(`⚠️ Este pagamento já foi lançado: ${dataBR(d.data)} · ${catOf(d).n}${d.descricao?" · "+d.descricao:""} · ${brl(num(d.valor))}${d.rec?" (recorrente)":""}. A mesma conta não se paga duas vezes. Lançar de novo mesmo assim?`,{ok:"Lançar mesmo assim",danger:true}); }
 function repetidos(L){ const g={}, out=new Set(); L.forEach(l=>{ if(l.virtual||l.dupOk||l.de) return; (g[chaveDup(l)]=g[chaveDup(l)]||[]).push(l); });
   Object.values(g).forEach(arr=>{ if(arr.length<2) return; for(let i=0;i<arr.length;i++) for(let j=i+1;j<arr.length;j++) if(diasEntre(arr[i].data,arr[j].data)<=3){ out.add(arr[i].id); out.add(arr[j].id); } });
+  const S=L.filter(l=>!l.virtual&&!l.dupOk&&!l.de&&catOf(l).t==="saida");
+  for(let i=0;i<S.length;i++) for(let j=i+1;j<S.length;j++) if(pagtoIgual(S[i],S[j])){ out.add(S[i].id); out.add(S[j].id); }
   return out; }
 function parecidoCom(novo){ const key=(novo.data||"").slice(0,7); const k=chaveDup(novo);
-  return [key,shift(key,-1),shift(key,1)].flatMap(m=>months[m]?lancsRaw(m):[]).find(l=>l.id!==editId&&!l.de&&chaveDup(l)===k&&diasEntre(l.data,novo.data)<=3); }
+  return [key,shift(key,-1),shift(key,1)].flatMap(m=>months[m]?lancsRaw(m):[]).find(l=>l.id!==editId&&!l.de&&chaveDup(l)===k&&diasEntre(l.data,novo.data)<=3) || pagtoJaLancado(novo,editId); }
 function lancDoForm(){ const c=allCats().find(x=>x[0]===$("fCat").value); return {data:$("fData").value||defaultDate(),tipo:tipoSel,categoria:tipoSel==="transf"?"":$("fCat").value,descricao:$("fDesc").value.trim(),parceiro:c&&c[3]==="receita"?$("fParc").value.trim():"",banco:$("fBanco").value,bancoDest:$("fDest").value,valor:num($("fVal").value)}; }
 function avisoDup(){ const el=$("fDupAviso"); if(!el) return null; const n=lancDoForm(); const d=n.valor? parecidoCom(n) : null;
   el.classList.toggle("hidden",!d); if(d) el.innerHTML=`⚠️ Parece repetido: já existe <b>${dataBR(d.data)} · ${esc(catOf(d).n)}${nomeEstab(d)?" · "+esc(nomeEstab(d)):""} · ${brl(num(d.valor))}</b>.`; return d; }
@@ -3579,8 +3593,9 @@ function abrirPagarOc(o){ pgOc=o; pgId=null; const nome=o.nome, sug=(o.lb&&o.lb.
   $("pgSoFeito").classList.remove("hidden"); openM("pagModal"); setTimeout(()=>{ if(!o.valor) $("pgVal").focus(); },60); }
 function marcarFeitoOc(o){ const m=mes(o.key); if(!(m.feitos||[]).includes(o.id)) m.feitos=(m.feitos||[]).concat([o.id]); save("m-"+o.key,m); }
 $("pgSoFeito").onclick=()=>{ if(!pgOc) return; marcarFeitoOc(pgOc); pgOc=null; closeM("pagModal"); renderAll(); uiAlert("Marcado como feito ✅ (sem lançar saída)"); };
-function pagarOc(){ const o=pgOc, v=num($("pgVal").value); if(!v){ $("pgVal").focus(); return; }
+async function pagarOc(){ const o=pgOc, v=num($("pgVal").value); if(!v){ $("pgVal").focus(); return; }
   const cat=$("pgCat").value, data=$("pgData").value||isoD(hojeD()), banco=$("pgBanco").value;
+  if(!await confirmaPagtoRepetido({data,tipo:"saida",categoria:cat,descricao:o.nome,valor:v})) return;
   addLanc({data,tipo:"saida",categoria:cat,descricao:o.nome,parceiro:"",banco,valor:v,oc:o.id});
   marcarFeitoOc(o); if($("pgLembrar").checked) lembrarCat(o.nome,cat); pgOc=null; closeM("pagModal"); renderAll(); uiAlert(`✅ Pago: ${brl(v)} em ${cat}, saída de ${bankName(banco)}.`); }
 function abrirPagar(id){ const c=(SEC.contas||[]).find(x=>x.id===id); if(!c||c.pago) return; pgId=id; pgOc=null; $("pgSoFeito").classList.add("hidden");
@@ -3589,8 +3604,9 @@ function abrirPagar(id){ const c=(SEC.contas||[]).find(x=>x.id===id); if(!c||c.p
   $("pgBanco").innerHTML=bancoOpts(c.banco||b0());
   $("pgSug").textContent= sug!==c.cat? `🧠 Categoria sugerida: ${sug} (a conta estava em "${c.cat||"sem categoria"}").` : "";
   $("pgLembrar").checked=true; openM("pagModal"); }
-$("pgOk").onclick=()=>{ if(pgOc){ pagarOc(); return; } const c=(SEC.contas||[]).find(x=>x.id===pgId); if(!c) return; const v=num($("pgVal").value); if(!v){ $("pgVal").focus(); return; }
+$("pgOk").onclick=async()=>{ if(pgOc){ pagarOc(); return; } const c=(SEC.contas||[]).find(x=>x.id===pgId); if(!c) return; const v=num($("pgVal").value); if(!v){ $("pgVal").focus(); return; }
   const cat=$("pgCat").value, data=$("pgData").value||isoD(hojeD()), banco=$("pgBanco").value;
+  if(!await confirmaPagtoRepetido({data,tipo:"saida",categoria:cat,descricao:c.desc,valor:v})) return;
   const lid=addLanc({data,tipo:"saida",categoria:cat,descricao:c.desc,parceiro:"",banco,valor:v,...(c.anexo?{comp:[c.anexo]}:{})});
   c.cat=cat; c.banco=banco; c.pago={data,lanc:lid}; if($("pgLembrar").checked){ lembrarCat(c.desc,cat); const f=typeof favDe==="function"? favDe(c.desc):null; if(f&&!f.cat){ f.cat=cat; saveFav(); } }
   saveSec(); closeM("pagModal"); renderAll(); uiAlert(`✅ Pago: ${brl(v)} em ${cat}, saída de ${bankName(banco)}.`); };
